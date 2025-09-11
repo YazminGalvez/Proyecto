@@ -15,6 +15,39 @@ public class Servidor {
             BufferedReader entrada = new BufferedReader(new InputStreamReader(socket.getInputStream()));
             PrintWriter salida = new PrintWriter(socket.getOutputStream(), true);
 
+            // --- Inicio del sistema de login y registro ---
+            boolean loggedIn = false;
+            while (!loggedIn) {
+                String usuario = entrada.readLine();
+                String contrasena = entrada.readLine();
+
+                if (usuario == null || contrasena == null) {
+                    salida.println("LOGIN_FALLIDO: Datos no recibidos.");
+                    continue;
+                }
+
+                int resultado = validarUsuario(usuario, contrasena);
+
+                if (resultado == 1) {
+                    salida.println("LOGIN_EXITOSO");
+                    loggedIn = true;
+                } else if (resultado == 0) {
+                    salida.println("LOGIN_FALLIDO: Contraseña incorrecta.");
+                } else if (resultado == -1) {
+                    salida.println("USUARIO_NO_EXISTE: El usuario no existe.");
+                    String respuestaCliente = entrada.readLine();
+                    if (respuestaCliente != null && respuestaCliente.equalsIgnoreCase("si")) {
+                        if (registrarUsuario(usuario, contrasena)) {
+                            salida.println("REGISTRO_EXITOSO");
+                            loggedIn = true;
+                        } else {
+                            salida.println("REGISTRO_FALLIDO: Error al guardar usuario.");
+                        }
+                    }
+                }
+            }
+            // --- Fin del sistema de login y registro ---
+
             Random rand = new Random();
             boolean seguirJugando = true;
 
@@ -28,7 +61,6 @@ public class Servidor {
                         salida.println("Bienvenido. Adivina un numero del 1 al 10. Tienes 3 intentos.");
                         estadoActual = "JUGANDO";
                     } else if (estadoActual.equals("JUGANDO")) {
-
                         String mensaje = entrada.readLine();
                         if (mensaje == null) {
                             estadoActual = "FIN";
@@ -86,6 +118,46 @@ public class Servidor {
             System.out.println("Conexión cerrada.");
         } catch (IOException e) {
             e.printStackTrace();
+        }
+    }
+
+    // --- Métodos auxiliares para la autenticación y registro ---
+    private static int validarUsuario(String usuario, String contrasena) {
+        try (BufferedReader br = new BufferedReader(new FileReader(USUARIOS))) {
+            String linea;
+            boolean usuarioEncontrado = false;
+            while ((linea = br.readLine()) != null) {
+                String[] partes = linea.split(",");
+                if (partes.length == 2) {
+                    String userEnArchivo = partes[0].trim();
+                    String passEnArchivo = partes[1].trim();
+                    if (userEnArchivo.equals(usuario)) {
+                        usuarioEncontrado = true;
+                        if (passEnArchivo.equals(contrasena)) {
+                            return 1; // Credenciales correctas
+                        } else {
+                            return 0; // Contraseña incorrecta
+                        }
+                    }
+                }
+            }
+            if (!usuarioEncontrado) {
+                return -1; // Usuario no existe
+            }
+        } catch (IOException e) {
+            System.err.println("Error al leer el archivo de usuarios: " + e.getMessage());
+        }
+        return -2; // Error interno
+    }
+
+    private static boolean registrarUsuario(String usuario, String contrasena) {
+        try (BufferedWriter bw = new BufferedWriter(new FileWriter(USUARIOS, true))) {
+            bw.write(usuario + "," + contrasena);
+            bw.newLine();
+            return true;
+        } catch (IOException e) {
+            System.err.println("Error al registrar el usuario: " + e.getMessage());
+            return false;
         }
     }
 }
